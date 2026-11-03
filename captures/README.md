@@ -13,7 +13,7 @@ Each vector has the format that `core/tx-hashing/vectors/README.md` of the walle
 
 The corpus captured again from a Canton 3.6.4 participant whose synchronizer runs protocol version 36.
 
-- It was made with the package before the pre-1970 fix and this repository at `a344991`. The package of the published branch gives the same hash for every vector of this capture that has one.
+- It was made with the package before the pre-1970 fix and this repository at `a344991`. The package merged into `canton-network/wallet` gives the same hash for every vector of this capture that has one.
 - Canton 3.6.4 came from `https://www.canton.io/releases/canton-open-source-3.6.4.tar.gz`, sha256 `5441af83237d891e326dca825527ac0a076a848fbfdcb142d69c29e7010fa8f9`. No checksum is published next to it.
 - It was unpacked into `.canton/3.6.4/` of the wallet and started under pm2 with the arguments of `scripts/src/start-canton.ts`.
 - It ran with the wallet's `canton/devnet/canton.conf` and a copy of its `canton/devnet/bootstrap.sc` with `testedProtocolVersion` set to `ProtocolVersion.v36`.

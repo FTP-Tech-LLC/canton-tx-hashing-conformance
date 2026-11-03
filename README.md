@@ -21,7 +21,7 @@ You need Python 3.10 to 3.13, Node 24, curl and a POSIX shell (WSL or Git Bash o
 
 ```sh
 git clone https://github.com/FTP-Tech-LLC/canton-tx-hashing-conformance
-git clone --branch feat/core-tx-hashing https://github.com/FTP-Tech-LLC/wallet
+git clone https://github.com/canton-network/wallet
 cd canton-tx-hashing-conformance
 ```
 
@@ -53,7 +53,7 @@ For the Canton 3.6.4 capture, run `python -I python/check_vectors.py captures/ca
 
 ## CI
 
-[`conformance.yml`](.github/workflows/conformance.yml) runs on every push and on demand, against the wallet branch:
+[`conformance.yml`](.github/workflows/conformance.yml) runs on every push and on demand, against `main` of `canton-network/wallet`:
 
 - `python` and `visualizer`: the two checks above, on the wallet's vectors and on the 3.6.4 capture;
 - `mutation`: makes `mutation/` and `reject/` again with `generator/mutate-vectors.ts`, and fails if a file changes.

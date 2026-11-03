@@ -17,11 +17,11 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Checkout the wallet branch
+            - name: Checkout the wallet
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  repository: FTP-Tech-LLC/wallet
-                  ref: feat/core-tx-hashing
+                  repository: canton-network/wallet
+                  ref: main
                   path: wallet
                   sparse-checkout: core/tx-hashing/vectors
                   persist-credentials: false
@@ -53,11 +53,11 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Checkout the wallet branch
+            - name: Checkout the wallet
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  repository: FTP-Tech-LLC/wallet
-                  ref: feat/core-tx-hashing
+                  repository: canton-network/wallet
+                  ref: main
                   path: wallet
                   sparse-checkout: core/tx-hashing/vectors
                   persist-credentials: false
@@ -91,11 +91,11 @@ jobs:
                   path: conformance
                   persist-credentials: false
 
-            - name: Checkout the wallet branch
+            - name: Checkout the wallet
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  repository: FTP-Tech-LLC/wallet
-                  ref: feat/core-tx-hashing
+                  repository: canton-network/wallet
+                  ref: main
                   path: wallet
                   sparse-checkout: |
                       core/ledger-proto
