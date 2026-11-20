@@ -53,7 +53,7 @@ For the Canton 3.6.4 capture, run `python -I python/check_vectors.py captures/ca
 
 ## CI
 
-[`conformance.yml`](.github/workflows/conformance.yml) runs on every push and on demand, against `main` of `canton-network/wallet`:
+[`conformance.yml`](.github/workflows/conformance.yml) runs on every push and on demand, against `feat/tx-hashing-v4` of `nicky2pc/wallet`, the branch of the pull request that adds the V4 vectors, until that pull request is merged:
 
 - `python` and `visualizer`: the two checks above, on the wallet's vectors and on the 3.6.4 capture;
 - `mutation`: makes `mutation/` and `reject/` again with `generator/mutate-vectors.ts`, and fails if a file changes.
