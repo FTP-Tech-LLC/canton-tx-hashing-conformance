@@ -11,6 +11,7 @@
         "verbatimModuleSyntax": true,
         "skipLibCheck": true,
         "noEmit": true,
+        "allowImportingTsExtensions": true,
         "paths": {
             "@canton-network/core-ledger-proto": [
                 "../../wallet/core/ledger-proto/src/index.ts"
