@@ -62,7 +62,7 @@ For the Canton 3.6.4 capture, run `python -I python/check_vectors.py captures/ca
 
 - [generator/README.md](generator/README.md): how the vectors are captured from a local Canton participant.
 - [VECTORS.md](VECTORS.md): what each vector covers, and where the package differs from the Python example and the participant.
-- [captures/README.md](captures/README.md): the Canton 3.6.4 capture and the capture with times before 1970.
+- [captures/README.md](captures/README.md): the Canton 3.6.4 and 3.7.2 captures and the capture with times before 1970.
 
 ## License
 

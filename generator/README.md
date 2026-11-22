@@ -1,6 +1,6 @@
 # Generator
 
-The tools that made the vectors in `core/tx-hashing/vectors/` of the wallet repository, and the Daml package of their scenarios in `daml/`. They run the package's source from `../../wallet/core/tx-hashing/src` and write only into `../../wallet/core/tx-hashing/vectors/`, with the wallet cloned next to this repository as in [Running the checks](../README.md#running-the-checks).
+The tools that made the vectors in `core/tx-hashing/vectors/` of the wallet repository, and the Daml package of their scenarios in `daml/`. They run the package's source from `../../wallet/core/tx-hashing/src` and write only into `../../wallet/core/tx-hashing/vectors/`, or into the folder that `VECTORS_DIR` names for `generate-vectors.ts`, with the wallet cloned next to this repository as in [Running the checks](../README.md#running-the-checks).
 
 ## Mutation and reject vectors
 
@@ -83,6 +83,7 @@ Options of `generate-vectors.ts`:
 - `--v4`: runs the scenarios with V4 and replaces `v4/`, but for its external-call vectors.
 - `--external-calls`: runs the external-call scenarios with V4 and adds them to `v4/`. See below.
 - `--synchronizer <id>`: the synchronizer to use, if the participant is connected to more than one.
+- `VECTORS_DIR=<folder>` in the environment: writes under that folder instead of the wallet's `vectors/`, as for a capture.
 
 A run writes nothing if the package gives another hash than the participant for any prepare response.
 

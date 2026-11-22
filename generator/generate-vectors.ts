@@ -23,9 +23,9 @@
  * With --synchronizer <id> it uses that synchronizer, which it needs when the
  * participant is connected to more than one.
  *
- * The vectors are those of ../wallet/core/tx-hashing/vectors/. VECTORS.md of
- * this repository describes the scenarios, and generator/README.md says how to
- * run this.
+ * The vectors are those of ../wallet/core/tx-hashing/vectors/, or of the folder
+ * that VECTORS_DIR names, as for a capture. VECTORS.md of this repository
+ * describes the scenarios, and generator/README.md says how to run this.
  */
 
 import { existsSync } from 'node:fs'
@@ -76,10 +76,10 @@ const EXTERNAL_CALLS_DAR = path.join(
     import.meta.dirname,
     'daml-external-calls/.daml/dist/external-calls-0.1.0.dar'
 )
-const VECTORS = path.join(
-    import.meta.dirname,
-    '../../wallet/core/tx-hashing/vectors'
-)
+// VECTORS_DIR captures into another folder, such as one of ../captures/
+const VECTORS =
+    process.env.VECTORS_DIR ??
+    path.join(import.meta.dirname, '../../wallet/core/tx-hashing/vectors')
 const HOUR = 3_600_000
 
 const templateId = (name: string) => `#hash-vectors:HashVectors:${name}`

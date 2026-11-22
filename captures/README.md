@@ -1,13 +1,14 @@
 # Captures
 
-Two live checks of the package against a Canton participant, run outside CI with the generators of `generator/`. They are kept here so that they can be checked again.
+Three live checks of the package against a Canton participant, run outside CI with the generators of `generator/`. They are kept here so that they can be checked again.
 
 Each vector has the format that `core/tx-hashing/vectors/README.md` of the wallet repository gives.
 
-| Folder                                   | What it holds                                               | Canton           | Protocol version | CI runs it   |
-| ---------------------------------------- | ----------------------------------------------------------- | ---------------- | ---------------- | ------------ |
-| [`canton-3.6.4-pv36/`](#canton-364-pv36) | The corpus captured again                                   | 3.6.4            | 36               | both scripts |
-| [`pre-1970/`](#pre-1970)                 | Four prepare responses with a ledger time bound before 1970 | 3.5.10 and 3.6.4 | 35 and 36        | no           |
+| Folder                                   | What it holds                                                  | Canton           | Protocol version | CI runs it   |
+| ---------------------------------------- | -------------------------------------------------------------- | ---------------- | ---------------- | ------------ |
+| [`canton-3.6.4-pv36/`](#canton-364-pv36) | The corpus captured again                                      | 3.6.4            | 36               | both scripts |
+| [`canton-3.7.2-pv37/`](#canton-372-pv37) | The V4 vectors captured again, the external-call ones included | 3.7.2            | 37               | no           |
+| [`pre-1970/`](#pre-1970)                 | Four prepare responses with a ledger time bound before 1970    | 3.5.10 and 3.6.4 | 35 and 36        | no           |
 
 ## `canton-3.6.4-pv36/`
 
@@ -41,6 +42,21 @@ What the capture shows:
 - Each `eventBlob` was compared by its shape only, and the input contracts after sorting both sides by content.
 - Its `v2/` and `v3/` vectors name version 0.2.0 of the DAR, as the held-out vectors do.
 - It has 44 reject vectors, since `reject-v3-transaction-lf-3` came later.
+
+## `canton-3.7.2-pv37/`
+
+The vectors of `v4/` captured again from a Canton 3.7.2 participant whose synchronizer runs protocol version 37, as in the wallet's devnet setup.
+
+- Canton 3.7.2 came from the wallet's `pnpm script:fetch:canton --network=devnet`, which checks sha256 `dc90cb3497f8cddc86298e1d8c6f1c2a5c4bf6c9e4b35b2c641f0d94fa732092`.
+- It ran under pm2 with the wallet's `canton/devnet/canton.conf` and `bootstrap.sc`, and for the external-call scenarios with `generator/canton-external-calls.conf` added and `generator/extension-service.ts` running.
+- `VECTORS_DIR` pointed the generator at this folder.
+
+| Run                                              | Last line                                                                |
+| ------------------------------------------------ | ------------------------------------------------------------------------ |
+| `generate-vectors.ts --v4 --execute`             | `v4: 31 written, mismatches: 0, executed: 30 ok, refused as expected: 1` |
+| `generate-vectors.ts --external-calls --execute` | `v4: 5 written, mismatches: 0, executed: 5 ok, refused as expected: 0`   |
+
+The package gave the participant's hash for all 36 prepare responses, and the participant executed all but `create-and-exercise`, which has two roots. CI does not run this folder: Canton ships no Python example for V4, and the visualizer hashes V2 only.
 
 ## `pre-1970/`
 
