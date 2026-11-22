@@ -4,7 +4,7 @@ The tools that made the vectors in `core/tx-hashing/vectors/` of the wallet repo
 
 ## Mutation and reject vectors
 
-`mutate-vectors.ts` makes `mutation/` and `reject/` from `v2/` and `v3/`, without a participant. The `mutation` job of CI runs the same commands:
+`mutate-vectors.ts` makes `mutation/` and `reject/` from `v2/`, `v3/` and `v4/`, without a participant. The `mutation` job of CI runs the same commands:
 
 ```sh
 # in ../../wallet, with pnpm 12.15.0
@@ -15,13 +15,13 @@ pnpm install --frozen-lockfile --ignore-scripts \
 git -C ../../wallet status --short core/tx-hashing/vectors
 ```
 
-The run ends with `mutation: 16 written, reject: 45 written`. From the committed `v2/` and `v3/` it writes the committed files again, so `git status` prints nothing.
+The run ends with `mutation: 22 written, reject: 49 written`. From the committed `v2/`, `v3/` and `v4/` it writes the committed files again, so `git status` prints nothing.
 
 A run writes nothing if a mutation vector is refused or keeps the hash of its accepted vector, or if a reject vector is hashed or refused with another code.
 
 ## Accepted and held-out vectors
 
-`generate-vectors.ts` captures `v2/` and `v3/` from the wallet's local Canton setup, and `held-out/` with `--held-out`. That setup runs Canton 3.5.10 with protocol version 35. The scenarios use the `hash-vectors` DAR that `daml/` builds with Daml SDK 3.5.11.
+`generate-vectors.ts` captures `v2/` and `v3/` from the wallet's local Canton setup, and `held-out/` with `--held-out`. The committed `v2/`, `v3/` and `held-out/` vectors came from Canton 3.5.10 on protocol version 35. The scenarios use the `hash-vectors` DAR that `daml/` builds with Daml SDK 3.5.11.
 
 1. Prepare the wallet's Canton setup:
 
@@ -80,9 +80,41 @@ Options of `generate-vectors.ts`:
 - `--execute`: also executes each transaction, signed over the package's hash. The participant checks the signature against the hash it computes itself. It refuses to execute `create-and-exercise`, which has two roots, as the generator expects.
 - `--only <scenario>`: runs one scenario.
 - `--held-out`: runs the held-out scenarios and replaces `held-out/`.
+- `--v4`: runs the scenarios with V4 and replaces `v4/`, but for its external-call vectors.
+- `--external-calls`: runs the external-call scenarios with V4 and adds them to `v4/`. See below.
 - `--synchronizer <id>`: the synchronizer to use, if the participant is connected to more than one.
 
 A run writes nothing if the package gives another hash than the participant for any prepare response.
+
+## V4 vectors
+
+The wallet's `pnpm start:canton --network=mainnet` starts Canton 3.6.4 with protocol version 36, which V4 needs. With the setup of steps 1 and 2:
+
+```sh
+# in this folder
+../../wallet/node_modules/.bin/tsx generate-vectors.ts --v4 --execute
+```
+
+The run ends with `v4: 31 written, mismatches: 0, executed: 30 ok, refused as expected: 1`.
+
+The external-call scenarios need LF 2.4, which Canton 3.6.4 runs only with dev version support, and an extension service. `canton-external-calls.conf` adds both to the wallet's configuration:
+
+```sh
+# in daml-external-calls, terminal 2
+dpm install package && dpm build
+# in this folder, terminal 3
+../../wallet/node_modules/.bin/tsx extension-service.ts
+# in ../../wallet, instead of pnpm start:canton
+pnpm pm2 delete canton
+pnpm pm2 start .canton/3.6.4/bin/canton --name canton --interpreter /bin/bash -- \
+    daemon --no-tty --config canton/mainnet/canton.conf \
+    --config ../canton-tx-hashing-conformance/generator/canton-external-calls.conf \
+    --bootstrap canton/mainnet/bootstrap.sc
+# in this folder, once the participant is connected
+../../wallet/node_modules/.bin/tsx generate-vectors.ts --external-calls --execute
+```
+
+The run ends with `v4: 5 written, mismatches: 0, executed: 5 ok, refused as expected: 0`. The participant calls the service once to prepare each call and once to confirm it, and the service gives the same output both times.
 
 ## Changing `HashVectors.daml`
 

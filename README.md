@@ -4,16 +4,16 @@ The hash vectors of `@canton-network/core-tx-hashing` live in the wallet reposit
 
 This repository checks the same vectors against two implementations that share no hashing code with the package. It also holds the tools that captured the vectors from a Canton participant.
 
-| Script                    | Hashes with                                                                       | Vectors                                              |
-| ------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `python/check_vectors.py` | the Python hashing examples of Canton v3.5.1, unmodified                          | `v2/`, `v3/`, `mutation/`, `held-out/`               |
-| `ts/check-visualizer.ts`  | `hashPreparedTransaction` of `@canton-network/core-tx-visualizer` 1.9.1 (V2 only) | the V2 vectors of `v2/`, `mutation/` and `held-out/` |
+| Script                    | Hashes with                                                                       | Vectors                                                         |
+| ------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `python/check_vectors.py` | the Python hashing examples of Canton v3.5.1, unmodified                          | `v2/`, `v3/`, the V2 and V3 vectors of `mutation/`, `held-out/` |
+| `ts/check-visualizer.ts`  | `hashPreparedTransaction` of `@canton-network/core-tx-visualizer` 1.9.1 (V2 only) | the V2 vectors of `v2/`, `mutation/` and `held-out/`            |
 
 The visualizer decodes with `@canton-network/core-ledger-proto`, as the package does, so it checks the V2 hashing, not the decoding.
 
 These are the two references that Canton Dev Fund proposal [canton-foundation/canton-dev-fund#617](https://github.com/canton-foundation/canton-dev-fund/pull/617) names. Both scripts also run on [`captures/canton-3.6.4-pv36/`](captures/README.md), the corpus captured again on Canton 3.6.4 with protocol version 36.
 
-`reject/` runs in the package's tests only: the Python example hashes most of it without an error ([where they differ](VECTORS.md#where-the-package-differs)).
+`reject/` runs in the package's tests only: the Python example hashes most of it without an error ([where they differ](VECTORS.md#where-the-package-differs)). `v4/` has no second implementation: Canton ships no Python example for V4, so each V4 vector holds the hash a participant computed, and the package matched it.
 
 ## Running the checks
 
@@ -35,7 +35,7 @@ cd canton-tx-hashing-conformance
     python -I python/check_vectors.py ../wallet/core/tx-hashing/vectors
     ```
 
-    The last line is `python v2: 24/24, v3: 31/31, mutation: 16/16, held-out: 12/12, mismatches: 0`.
+    The last line is `python v2: 24/24, v3: 31/31, mutation: 16/16 (6 V4 skipped), held-out: 12/12, mismatches: 0`.
 
 2. Hash the V2 vectors with the visualizer:
 

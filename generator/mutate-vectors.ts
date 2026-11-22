@@ -1,6 +1,7 @@
 /**
  * Makes the mutation and reject vectors, vectors/mutation/ and
- * vectors/reject/, from the accepted vectors in vectors/v2/ and vectors/v3/.
+ * vectors/reject/, from the accepted vectors in vectors/v2/, vectors/v3/ and
+ * vectors/v4/.
  * It edits a copy of the participant's bytes, so that each vector differs
  * from its accepted vector by the edit only: a mutation vector by one byte of
  * a field that every implementation hashes as it is, a reject vector by what
@@ -42,6 +43,7 @@ const VECTORS = path.join(
     '../../wallet/core/tx-hashing/vectors'
 )
 const V2 = 'HASHING_SCHEME_VERSION_V2'
+const V3 = 'HASHING_SCHEME_VERSION_V3'
 
 type AcceptedVector = Extract<Vector, { kind: 'accepted' | 'held-out' }>
 type MutationVector = Extract<Vector, { kind: 'mutation' }>
@@ -384,6 +386,9 @@ function changeOneByte(
     }
 }
 
+const kebab = (name: string) =>
+    name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+
 interface Mutation {
     id: string
     from: string
@@ -476,6 +481,19 @@ const MUTATIONS: Mutation[] = [
         field: (b) =>
             `${nodePath(b, '0')}.v1.create.key.key.key.record.fields[1].value.text`,
     },
+    {
+        id: 'mutation-v4-contract-id',
+        from: 'v4-create-plain',
+        field: (b) => `${nodePath(b, '0')}.v1.create.contractId`,
+    },
+    ...(
+        ['extensionId', 'functionId', 'config', 'input', 'output'] as const
+    ).map((name): Mutation => ({
+        id: `mutation-v4-external-call-${kebab(name)}`,
+        from: 'v4-external-call',
+        field: (b) =>
+            `${nodePath(b, '0')}.v1.exercise.externalCallResults[0].${name}`,
+    })),
 ]
 
 interface Reject {
@@ -740,11 +758,53 @@ const REJECTS: Reject[] = [
             ),
     },
     {
-        id: 'reject-scheme-v4',
+        id: 'reject-v4-lf-dev',
+        from: 'v4-create-plain',
+        code: 'UNSUPPORTED_LF_VERSION',
+        change: 'the LF version of node 0 changed from 2.1 to dev',
+        edit: (b) =>
+            setText(b, `${nodePath(b, '0')}.v1.create.lfVersion`, 'dev'),
+    },
+    {
+        id: 'reject-v4-external-call-in-lf-2',
+        from: 'v4-external-call',
+        code: 'UNSUPPORTED_LF_VERSION',
+        change: 'the LF version of node 0, which has external call results, changed from 3 to 2',
+        edit: (b) =>
+            setText(b, `${nodePath(b, '0')}.v1.exercise.lfVersion`, '2'),
+    },
+    {
+        id: 'reject-v3-external-call',
+        from: 'v4-external-call',
+        code: 'FIELD_NOT_COVERED_BY_SCHEME',
+        scheme: V3,
+        change: `scheme ${V3}, and the LF version of node 0, which has external call results, and of the transaction changed from 3 to 2`,
+        edit: (b) =>
+            setText(
+                setText(b, `${nodePath(b, '0')}.v1.exercise.lfVersion`, '2'),
+                'transaction.version',
+                '2'
+            ),
+    },
+    {
+        id: 'reject-v2-external-call',
+        from: 'v4-external-call',
+        code: 'FIELD_NOT_COVERED_BY_SCHEME',
+        scheme: V2,
+        change: `scheme ${V2}, and the LF version of node 0, which has external call results, and of the transaction changed from 3 to 2.1`,
+        edit: (b) =>
+            setText(
+                setText(b, `${nodePath(b, '0')}.v1.exercise.lfVersion`, '2.1'),
+                'transaction.version',
+                '2.1'
+            ),
+    },
+    {
+        id: 'reject-scheme-v5',
         from: 'v3-create-plain',
         code: 'UNSUPPORTED_SCHEME',
-        scheme: 'HASHING_SCHEME_VERSION_V4',
-        change: 'scheme HASHING_SCHEME_VERSION_V4',
+        scheme: 'HASHING_SCHEME_VERSION_V5',
+        change: 'scheme HASHING_SCHEME_VERSION_V5',
     },
     {
         id: 'reject-scheme-unspecified',
@@ -1029,7 +1089,7 @@ async function rejectVector(
 
 async function readAccepted(): Promise<Map<string, AcceptedVector>> {
     const accepted = new Map<string, AcceptedVector>()
-    for (const folder of ['v2', 'v3']) {
+    for (const folder of ['v2', 'v3', 'v4']) {
         const directory = path.join(VECTORS, folder)
         for (const file of (await readdir(directory)).sort()) {
             if (!file.endsWith('.json')) continue

@@ -10,6 +10,12 @@
  * scenarios of their own instead, all of them in one run, and replaces that
  * folder as a whole.
  *
+ * With --v4 it captures vectors/v4/ instead: each scenario above prepared
+ * with HASHING_SCHEME_VERSION_V4. With --external-calls it adds to vectors/v4/
+ * the external-call scenarios, which need the external-calls DAR, a
+ * participant with dev version support and the extension service of
+ * extension-service.ts; README.md says how to start them.
+ *
  * With --execute it also executes each transaction, signed over
  * core-tx-hashing's hash rather than the participant's: the participant
  * checks the signature against the hash it computes itself.
@@ -51,6 +57,7 @@ import {
     uploadDar,
     V2,
     V3,
+    V4,
     type Command,
     type CreatedEvent,
     type ExternalParty,
@@ -64,6 +71,10 @@ import {
 const DAR = path.join(
     import.meta.dirname,
     'daml/.daml/dist/hash-vectors-0.2.0.dar'
+)
+const EXTERNAL_CALLS_DAR = path.join(
+    import.meta.dirname,
+    'daml-external-calls/.daml/dist/external-calls-0.1.0.dar'
 )
 const VECTORS = path.join(
     import.meta.dirname,
@@ -666,6 +677,74 @@ const HELD_OUT_SCENARIOS: readonly Scenario[] = [
     },
 ]
 
+const EXTERNAL_CALLER = '#external-calls:ExternalCalls:ExternalCaller'
+
+let externalCaller: Promise<string> | undefined
+
+/** The contract id of an ExternalCaller of the owner, created once */
+const caller = (ctx: Context) =>
+    (externalCaller ??= ctx
+        .submit([createCommand(EXTERNAL_CALLER, { owner: ctx.owner.partyId })])
+        .then((transaction) => {
+            const [contract] = createdContracts(
+                transaction,
+                ':ExternalCalls:ExternalCaller'
+            )
+            if (contract === undefined) {
+                throw new Error('No ExternalCaller was created')
+            }
+            return contract.contractId
+        }))
+
+const onCaller =
+    (choice: string, argument: object) =>
+    async (ctx: Context): Promise<Request> => ({
+        commands: [
+            exerciseCommand(
+                EXTERNAL_CALLER,
+                await caller(ctx),
+                choice,
+                argument
+            ),
+        ],
+    })
+
+/** Exercises whose external call results V4 hashes; VECTORS.md lists them */
+const EXTERNAL_CALL_SCENARIOS: readonly Scenario[] = [
+    {
+        name: 'external-call',
+        setup: onCaller('Call', {
+            functionId: 'echo',
+            configHex: '00ff',
+            inputHex: 'deadbeef',
+        }),
+    },
+    {
+        name: 'external-call-empty-config-and-input',
+        setup: onCaller('Call', {
+            functionId: 'echo',
+            configHex: '',
+            inputHex: '',
+        }),
+    },
+    {
+        name: 'external-call-long-output',
+        setup: onCaller('Call', {
+            functionId: 'long',
+            configHex: '00',
+            inputHex: '01',
+        }),
+    },
+    {
+        name: 'external-call-twice',
+        setup: onCaller('CallTwice', { inputHex: 'cafe' }),
+    },
+    {
+        name: 'external-call-in-child',
+        setup: onCaller('CallInChild', { inputHex: 'beef' }),
+    },
+]
+
 /** A vector that a run makes */
 interface Planned {
     readonly id: string
@@ -680,9 +759,22 @@ interface Corpus {
     /** A run without --only replaces these as a whole */
     readonly folders: readonly string[]
     readonly planned: readonly Planned[]
+    /** Files of those folders that such a run keeps all the same */
+    readonly keeps?: (file: string) => boolean
 }
 
-const short = (scheme: HashingScheme) => (scheme === V2 ? 'v2' : 'v3')
+const SHORT: Record<HashingScheme, string> = {
+    [V2]: 'v2',
+    [V3]: 'v3',
+    [V4]: 'v4',
+}
+const short = (scheme: HashingScheme) => SHORT[scheme]
+
+/** `<scheme>-<scenario>`, in the folder of its scheme */
+const byScheme = (scheme: HashingScheme, name: string) => ({
+    id: `${short(scheme)}-${name}`,
+    folder: short(scheme),
+})
 
 /** One vector per scenario and per scheme that `schemes` gives it */
 function plan<S extends Scenario>(
@@ -705,14 +797,7 @@ function plan<S extends Scenario>(
 const ACCEPTED: Corpus = {
     kind: 'accepted',
     folders: ['v2', 'v3'],
-    planned: plan(
-        SCENARIOS,
-        ({ v2 }) => (v2 ? [V2, V3] : [V3]),
-        (scheme, name) => ({
-            id: `${short(scheme)}-${name}`,
-            folder: short(scheme),
-        })
-    ),
+    planned: plan(SCENARIOS, ({ v2 }) => (v2 ? [V2, V3] : [V3]), byScheme),
 }
 
 const HELD_OUT: Corpus = {
@@ -726,6 +811,20 @@ const HELD_OUT: Corpus = {
             folder: 'held-out',
         })
     ),
+}
+
+const V4_ACCEPTED: Corpus = {
+    kind: 'accepted',
+    folders: ['v4'],
+    planned: plan(SCENARIOS, () => [V4], byScheme),
+    // Captured in a run of their own, with --external-calls
+    keeps: (file) => file.startsWith('v4-external-call'),
+}
+
+const EXTERNAL_CALLS: Corpus = {
+    kind: 'accepted',
+    folders: ['v4'],
+    planned: plan(EXTERNAL_CALL_SCENARIOS, () => [V4], byScheme),
 }
 
 class Mismatch extends Error {
@@ -846,30 +945,40 @@ async function run(
 // each version implement the interfaces it defines itself.
 const REFUSED_UPLOAD = ['KNOWN_PACKAGE_VERSION', 'NOT_VALID_UPGRADE_PACKAGE']
 
-async function setUp(ledger: Ledger): Promise<Context> {
+async function upload(ledger: Ledger, dar: string) {
     try {
-        await uploadDar(ledger, DAR)
+        await uploadDar(ledger, dar)
     } catch (error) {
         if (
             error instanceof LedgerError &&
             REFUSED_UPLOAD.some((code) => error.body.includes(code))
         ) {
             throw new Error(
-                `The participant has another hash-vectors DAR, which this one can neither replace nor upgrade. Its ledger is in memory: restart Canton to begin with an empty one.\n${error.message}`
+                `The participant has another ${path.basename(dar)}, which this one can neither replace nor upgrade. Its ledger is in memory: restart Canton to begin with an empty one.\n${error.message}`
             )
         }
         throw error
     }
-    const owner = await onboardExternalParty(ledger, 'hash-vectors-owner')
-    const other = await onboardExternalParty(ledger, 'hash-vectors-other')
-    const submit = async (
-        commands: Command[],
-        actAs: readonly ExternalParty[] = [owner]
-    ) => {
-        const prepared = await prepare(ledger, { actAs, commands, scheme: V3 })
+}
+
+/** Context.submit, with transactions prepared with `scheme` */
+function submitter(
+    ledger: Ledger,
+    owner: ExternalParty,
+    scheme: HashingScheme
+): Context['submit'] {
+    return async (commands, actAs = [owner]) => {
+        const prepared = await prepare(ledger, { actAs, commands, scheme })
         const hash = await matchingHash(prepared, 'a transaction it needs')
         return execute(ledger, { prepared, signers: actAs, hash })
     }
+}
+
+async function setUp(ledger: Ledger): Promise<Context> {
+    await upload(ledger, DAR)
+    const owner = await onboardExternalParty(ledger, 'hash-vectors-owner')
+    const other = await onboardExternalParty(ledger, 'hash-vectors-other')
+    const submit = submitter(ledger, owner, V3)
     let driver: Promise<string> | undefined
     return {
         ledger,
@@ -882,6 +991,23 @@ async function setUp(ledger: Ledger): Promise<Context> {
             ]).then(
                 (transaction) => created(transaction, 'Driver').contractId
             )),
+    }
+}
+
+/** The context of the external-call scenarios, which act as one party */
+async function setUpExternalCalls(ledger: Ledger): Promise<Context> {
+    await upload(ledger, EXTERNAL_CALLS_DAR)
+    const owner = await onboardExternalParty(ledger, 'external-calls-owner')
+    return {
+        ledger,
+        owner,
+        other: owner,
+        // Nodes of LF 2.4 packages, which only V4 hashes
+        submit: submitter(ledger, owner, V4),
+        driver: () =>
+            Promise.reject(
+                new Error('The external-call scenarios have no Driver')
+            ),
     }
 }
 
@@ -898,7 +1024,11 @@ async function write(corpus: Corpus, written: Written[], replace: boolean) {
         await mkdir(directory, { recursive: true })
         if (!replace) continue
         for (const file of await readdir(directory)) {
-            if (file.endsWith('.json') && !kept.has(file)) {
+            if (
+                file.endsWith('.json') &&
+                !kept.has(file) &&
+                !(corpus.keeps?.(file) ?? false)
+            ) {
                 await rm(path.join(directory, file))
                 console.log(`removed ${folder}/${file}`)
             }
@@ -917,6 +1047,8 @@ async function main() {
         options: {
             execute: { type: 'boolean', default: false },
             'held-out': { type: 'boolean', default: false },
+            v4: { type: 'boolean', default: false },
+            'external-calls': { type: 'boolean', default: false },
             only: { type: 'string' },
             synchronizer: { type: 'string' },
         },
@@ -926,7 +1058,19 @@ async function main() {
             'The held-out vectors are captured in one run: --only does not apply to --held-out'
         )
     }
-    const corpus = options['held-out'] ? HELD_OUT : ACCEPTED
+    const kinds = [options['held-out'], options.v4, options['external-calls']]
+    if (kinds.filter(Boolean).length > 1) {
+        throw new Error(
+            '--held-out, --v4 and --external-calls capture different vectors: give one of them'
+        )
+    }
+    const corpus = options['held-out']
+        ? HELD_OUT
+        : options['external-calls']
+          ? EXTERNAL_CALLS
+          : options.v4
+            ? V4_ACCEPTED
+            : ACCEPTED
     const planned =
         options.only === undefined
             ? corpus.planned
@@ -935,11 +1079,14 @@ async function main() {
               )
     if (planned.length === 0) {
         throw new Error(
-            `No scenario ${options.only}, only: ${SCENARIOS.map(({ name }) => name).join(', ')}`
+            `No scenario ${options.only}, only: ${corpus.planned.map(({ scenario }) => scenario.name).join(', ')}`
         )
     }
-    if (!existsSync(DAR)) {
-        throw new Error(`${DAR} is missing: run dpm build in generator/daml`)
+    const dar = corpus === EXTERNAL_CALLS ? EXTERNAL_CALLS_DAR : DAR
+    if (!existsSync(dar)) {
+        throw new Error(
+            `${dar} is missing: run dpm build in ${path.relative(import.meta.dirname, path.join(dar, '../../..'))}`
+        )
     }
 
     const ledger = await connect(
@@ -948,7 +1095,10 @@ async function main() {
             : { synchronizerId: options.synchronizer }
     )
     const canton = await cantonVersion(ledger)
-    const ctx = await setUp(ledger)
+    const ctx =
+        corpus === EXTERNAL_CALLS
+            ? await setUpExternalCalls(ledger)
+            : await setUp(ledger)
 
     const written: Written[] = []
     const failures: string[] = []
@@ -994,7 +1144,12 @@ async function main() {
         process.exitCode = 1
         return
     }
-    await write(corpus, written, options.only === undefined)
+    // The external-call vectors are added to those of --v4
+    await write(
+        corpus,
+        written,
+        options.only === undefined && corpus !== EXTERNAL_CALLS
+    )
 }
 
 await main()

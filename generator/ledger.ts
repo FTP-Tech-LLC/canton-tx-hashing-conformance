@@ -8,7 +8,8 @@ import { readFile } from 'node:fs/promises'
 
 export const V2 = 'HASHING_SCHEME_VERSION_V2'
 export const V3 = 'HASHING_SCHEME_VERSION_V3'
-export type HashingScheme = typeof V2 | typeof V3
+export const V4 = 'HASHING_SCHEME_VERSION_V4'
+export type HashingScheme = typeof V2 | typeof V3 | typeof V4
 
 export interface Ledger {
     readonly url: string

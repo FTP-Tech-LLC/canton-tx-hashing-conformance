@@ -1,0 +1,12 @@
+override-components:
+    damlc:
+        version: 3.6.2
+name: external-calls
+version: 0.1.0
+source: daml
+dependencies:
+    - daml-prim
+    - daml-stdlib
+build-options:
+    # The first LF version with external calls
+    - --target=2.4

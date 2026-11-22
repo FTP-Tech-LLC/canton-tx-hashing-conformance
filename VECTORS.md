@@ -6,14 +6,16 @@ The vectors and their file format are in `core/tx-hashing/vectors/` of the walle
 
 ## How the vectors were made
 
-| Folders                   | Made by                         | From                                                                                                        |
-| ------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `v2/`, `v3/`, `held-out/` | `generator/generate-vectors.ts` | a Canton 3.5.10 participant on protocol version 35, from the wallet's `pnpm start:canton --network=mainnet` |
-| `mutation/`, `reject/`    | `generator/mutate-vectors.ts`   | `v2/` and `v3/`                                                                                             |
+| Folders                   | Made by                                                  | From                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `v2/`, `v3/`, `held-out/` | `generator/generate-vectors.ts`                          | a Canton 3.5.10 participant on protocol version 35, from the wallet's `pnpm start:canton --network=mainnet`                                      |
+| `v4/`                     | `generator/generate-vectors.ts --v4`, `--external-calls` | a Canton 3.6.4 participant on protocol version 36, from the same command, and for the external-call scenarios restarted with dev version support |
+| `mutation/`, `reject/`    | `generator/mutate-vectors.ts`                            | `v2/`, `v3/` and `v4/`                                                                                                                           |
 
 - A prepare response became a vector only if the package gave the participant's hash for it.
 - With `--execute`, the generator also executes each transaction signed over the package's hash, and the participant checks that signature against its own hash. The held-out run executed all 12.
-- The `synchronizerId` in the metadata of every accepted and held-out vector ends in `::35-0`.
+- The `synchronizerId` in the metadata of every `v2/`, `v3/` and held-out vector ends in `::35-0`, and of every `v4/` vector in `::36-0`.
+- The V4 runs executed 30 of the 31 transactions of the scenarios, all but `create-and-exercise`, and the 5 of the external-call scenarios.
 - `mutate-vectors.ts` edits a copy of the participant's bytes field by field. What it does not edit stays as the participant wrote it.
 
 The scenarios use the `hash-vectors` DAR of `generator/daml/`, built with Daml SDK 3.5.11 for LF 2.3. Version 0.2.0 added the templates of the held-out vectors.
@@ -22,6 +24,8 @@ The scenarios use the `hash-vectors` DAR of `generator/daml/`, built with Daml S
 | ----------- | ------------------------------------------------------------------ | ------------ |
 | 0.1.0       | `7ac0650ef4d386a42bcbc7fe129f41806daa04063ff0970a5a3cdd6f4f829e68` | `v2/`, `v3/` |
 | 0.2.0       | `a81ca4e098df0239f15c7df191e5ad6a7751f510abb99f49dd3807faed7c35b9` | `held-out/`  |
+
+`v4/` names version 0.2.0 too. The external-call scenarios use the `external-calls` DAR of `generator/daml-external-calls/`, built with damlc 3.6.2 for LF 2.4, package id `27feacc82481238474f3a8d57f111db0f8468622186f08bc2c30440c5447aba7`.
 
 ## Scenarios
 
@@ -67,6 +71,18 @@ Keys and `maxRecordTime` are V3 only, as V2 does not hash them.
 
 `int64-big` is V3 only, as the V2 vectors also run against core-tx-visualizer 1.9.1, which hashes an `Int64` through a double.
 
+### V4
+
+`v4/` holds each scenario above once with V4, as `v4-<scenario>`, and five scenarios whose exercise records the results of Daml external calls. LF 2.4, the first with external calls, is outside the stable range of Canton 3.6.4 and 3.7.2, so these ran on a participant with dev version support and the extension service of `generator/extension-service.ts`.
+
+| Scenario                               | Transaction                                                                             |
+| -------------------------------------- | --------------------------------------------------------------------------------------- |
+| `external-call`                        | Non-consuming Exercise `ExternalCaller.Call`: one call, config `00ff`, input `deadbeef` |
+| `external-call-empty-config-and-input` | `Call` with an empty config and an empty input                                          |
+| `external-call-long-output`            | `Call` whose output has 300 bytes                                                       |
+| `external-call-twice`                  | `CallTwice`: two calls in one exercise                                                  |
+| `external-call-in-child`               | `CallInChild` [Exercise `Call`]: the parent records no result, its child one            |
+
 ## Held-out vectors
 
 The held-out vectors check the package against participant output that did not exist while it was written.
@@ -110,18 +126,19 @@ A mutation vector is an accepted vector with one byte changed in a field that it
 
 The change keeps the field valid and of the same length:
 
-| Field  | Change                                                                                                                                   |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| String | The last ASCII letter or digit becomes the next one of its run (`0`-`9`, `a`-`f`, `g`-`z`, `A`-`F`, `G`-`Z`), so a contract id stays hex |
-| Seed   | The lowest bit of the first byte flips                                                                                                   |
-| Time   | The lowest bit flips, so the time moves by a microsecond                                                                                 |
+| Field       | Change                                                                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| String      | The last ASCII letter or digit becomes the next one of its run (`0`-`9`, `a`-`f`, `g`-`z`, `A`-`F`, `G`-`Z`), so a contract id stays hex |
+| Seed, bytes | The lowest bit of the first byte flips                                                                                                   |
+| Time        | The lowest bit flips, so the time moves by a microsecond                                                                                 |
 
 The changed fields, which `source.mutation` names with the change:
 
 - under V2 and V3: a contract id, a party, a numeric, a choice, a seed, a command id, the preparation time;
-- under V3 also: the maximum record time, the text in a contract key.
+- under V3 also: the maximum record time, the text in a contract key;
+- under V4: a contract id, and the extension id, function id, config, input and output of an external call result.
 
-No participant saw these bytes, so the expected hash is the package's. `python/check_vectors.py` checks each against the Python example, which hashes these fields as they are written.
+No participant saw these bytes, so the expected hash is the package's. `python/check_vectors.py` checks each against the Python example, which hashes these fields as they are written. Canton has no Python example for V4, so it skips the V4 ones.
 
 The package's mutation test changes every hashed value of every accepted vector, one at a time. Each change must give another hash, or a refusal where one byte breaks the input.
 
@@ -129,27 +146,27 @@ The package's mutation test changes every hashed value of every accepted vector,
 
 Each reject vector is an accepted vector with an edit, another scheme or limits, which `source.mutation` describes. Each error code of the package has at least one:
 
-| Code                          | Vectors                                                                                                                                                           |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DECODE_FAILED`               | `reject-v2-truncated`, `reject-v3-empty`                                                                                                                          |
-| `UNKNOWN_FIELD`               | `reject-v2-unknown-field-in-node`, `reject-v3-unknown-field-in-metadata`, `reject-v2-party-in-unknown-value-member`                                               |
-| `UNSUPPORTED_SCHEME`          | `reject-scheme-v4`, `reject-scheme-unspecified`, `reject-scheme-lower-case`                                                                                       |
-| `UNSUPPORTED_NODE_VERSION`    | `reject-v2-node-without-version`                                                                                                                                  |
-| `UNSUPPORTED_LF_VERSION`      | `reject-v2-lf-2`, `reject-v2-lf-2-2`, `reject-v3-lf-dev`, `reject-v3-lf-3`, `reject-v3-transaction-lf-3`, `reject-v3-key-in-lf-2-1`, `reject-v3-by-key-in-lf-2-1` |
-| `FIELD_NOT_COVERED_BY_SCHEME` | `reject-v2-query-by-key`, `reject-v2-key`, `reject-v2-by-key`, `reject-v2-max-record-time`, `reject-v3-seed-on-fetch`, `reject-v2-seed-on-rollback`               |
-| `MISSING_FIELD`               | `reject-v3-no-roots`, `reject-v2-no-metadata`, `reject-v3-rollback-without-children`, `reject-v3-exercise-without-chosen-value`                                   |
-| `MISSING_NODE_SEED`           | `reject-v2-exercise-without-seed`, `reject-v3-create-without-seed`                                                                                                |
-| `DUPLICATE_NODE_SEED`         | `reject-v3-two-seeds-for-one-node`                                                                                                                                |
-| `INVALID_NODE_ID`             | `reject-v3-node-id-leading-zero`                                                                                                                                  |
-| `DUPLICATE_NODE_ID`           | `reject-v2-duplicate-node-id`                                                                                                                                     |
-| `DANGLING_NODE_REFERENCE`     | `reject-v3-dangling-child`                                                                                                                                        |
-| `SHARED_CHILD`                | `reject-v2-shared-child`, `reject-v3-root-listed-twice`                                                                                                           |
-| `CYCLE`                       | `reject-v2-own-child`, `reject-v3-two-node-cycle`                                                                                                                 |
-| `ORPHAN_NODE`                 | `reject-v2-orphan-node`                                                                                                                                           |
-| `NODE_LIMIT_EXCEEDED`         | `reject-v2-too-many-nodes`                                                                                                                                        |
-| `DEPTH_LIMIT_EXCEEDED`        | `reject-v3-nodes-too-deep`, `reject-v3-value-too-deep`                                                                                                            |
-| `INVALID_HEX`                 | `reject-v2-contract-id-of-odd-length`, `reject-v3-query-result-in-upper-case`                                                                                     |
-| `INVALID_VALUE`               | `reject-v2-seed-of-31-bytes`, `reject-v3-key-hash-of-31-bytes`, `reject-v3-value-without-kind`                                                                    |
+| Code                          | Vectors                                                                                                                                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DECODE_FAILED`               | `reject-v2-truncated`, `reject-v3-empty`                                                                                                                                                                                 |
+| `UNKNOWN_FIELD`               | `reject-v2-unknown-field-in-node`, `reject-v3-unknown-field-in-metadata`, `reject-v2-party-in-unknown-value-member`                                                                                                      |
+| `UNSUPPORTED_SCHEME`          | `reject-scheme-v5`, `reject-scheme-unspecified`, `reject-scheme-lower-case`                                                                                                                                              |
+| `UNSUPPORTED_NODE_VERSION`    | `reject-v2-node-without-version`                                                                                                                                                                                         |
+| `UNSUPPORTED_LF_VERSION`      | `reject-v2-lf-2`, `reject-v2-lf-2-2`, `reject-v3-lf-dev`, `reject-v3-lf-3`, `reject-v3-transaction-lf-3`, `reject-v3-key-in-lf-2-1`, `reject-v3-by-key-in-lf-2-1`, `reject-v4-lf-dev`, `reject-v4-external-call-in-lf-2` |
+| `FIELD_NOT_COVERED_BY_SCHEME` | `reject-v2-query-by-key`, `reject-v2-key`, `reject-v2-by-key`, `reject-v2-max-record-time`, `reject-v3-seed-on-fetch`, `reject-v2-seed-on-rollback`, `reject-v3-external-call`, `reject-v2-external-call`                |
+| `MISSING_FIELD`               | `reject-v3-no-roots`, `reject-v2-no-metadata`, `reject-v3-rollback-without-children`, `reject-v3-exercise-without-chosen-value`                                                                                          |
+| `MISSING_NODE_SEED`           | `reject-v2-exercise-without-seed`, `reject-v3-create-without-seed`                                                                                                                                                       |
+| `DUPLICATE_NODE_SEED`         | `reject-v3-two-seeds-for-one-node`                                                                                                                                                                                       |
+| `INVALID_NODE_ID`             | `reject-v3-node-id-leading-zero`                                                                                                                                                                                         |
+| `DUPLICATE_NODE_ID`           | `reject-v2-duplicate-node-id`                                                                                                                                                                                            |
+| `DANGLING_NODE_REFERENCE`     | `reject-v3-dangling-child`                                                                                                                                                                                               |
+| `SHARED_CHILD`                | `reject-v2-shared-child`, `reject-v3-root-listed-twice`                                                                                                                                                                  |
+| `CYCLE`                       | `reject-v2-own-child`, `reject-v3-two-node-cycle`                                                                                                                                                                        |
+| `ORPHAN_NODE`                 | `reject-v2-orphan-node`                                                                                                                                                                                                  |
+| `NODE_LIMIT_EXCEEDED`         | `reject-v2-too-many-nodes`                                                                                                                                                                                               |
+| `DEPTH_LIMIT_EXCEEDED`        | `reject-v3-nodes-too-deep`, `reject-v3-value-too-deep`                                                                                                                                                                   |
+| `INVALID_HEX`                 | `reject-v2-contract-id-of-odd-length`, `reject-v3-query-result-in-upper-case`                                                                                                                                            |
+| `INVALID_VALUE`               | `reject-v2-seed-of-31-bytes`, `reject-v3-key-hash-of-31-bytes`, `reject-v3-value-without-kind`                                                                                                                           |
 
 A vector expects the first problem that the package finds, in this order:
 
@@ -158,7 +175,7 @@ A vector expects the first problem that the package finds, in this order:
 3. the transaction, its roots and `maxNodes`;
 4. the node ids, then each reference depth first from the roots (its id, its node, a cycle, a second reference, `maxNodeDepth`), then nodes that no root reaches;
 5. the node ids of the seeds and two seeds for one node, then the metadata, then the length of each seed, seeds of nodes that take none, and create and exercise nodes without a seed;
-6. each node depth first, before its children: its version, LF version and keys, then its fields in hash order, values against `maxValueDepth`;
+6. each node depth first, before its children: its version, LF version, keys and external call results, then its fields in hash order, values against `maxValueDepth`;
 7. the LF version of the transaction, then the fields of the metadata, under V2 `maxRecordTime` first.
 
 `reject-v2-own-child`, `reject-v3-two-node-cycle`, `reject-v2-party-in-unknown-value-member`, `reject-v2-key`, `reject-v2-by-key`, `reject-v2-query-by-key` and `reject-v3-empty` break a second rule too, so an implementation that checks in another order can give another code for them.
@@ -171,7 +188,7 @@ A participant hashes with Scala, and Canton ships the Python example next to it.
 - For what a participant writes, the three agree, except on a metadata time before 1970, which Python cannot hash.
 - They can differ on input that a participant does not write. The reject vectors hold such input; the mutation vectors change only fields that both hash alike.
 
-An empty Participant cell means this file does not cover that case. The newest LF version a scheme hashes is `2.1` for V2 and `2` for V3. The decoder of Canton 3.5 knows `2.1`, `2` and `dev`, and that of 3.6 also `3`.
+An empty Participant cell means this file does not cover that case. The newest LF version a scheme hashes is `2.1` for V2, `2` for V3 and `3` for V4. The decoder of Canton 3.5 knows `2.1`, `2` and `dev`, and that of 3.6 also `3`.
 
 | Input                                                        | Python example                                          | Participant                   | Package                       |
 | ------------------------------------------------------------ | ------------------------------------------------------- | ----------------------------- | ----------------------------- |
@@ -182,6 +199,9 @@ An empty Participant cell means this file does not cover that case. The newest L
 | Key or `byKey = true` in a node of LF `2.1`, under V3        | hashes it                                               | refuses it                    | `UNSUPPORTED_LF_VERSION`      |
 | LF version the decoder does not know                         | hashes it                                               | refuses it                    | `UNSUPPORTED_LF_VERSION`      |
 | Node LF version newer than its scheme hashes                 | hashes it                                               | refuses it                    | `UNSUPPORTED_LF_VERSION`      |
+| LF version `dev` under V4                                    | no V4 example                                           | hashes it                     | `UNSUPPORTED_LF_VERSION`      |
+| External call results in a node below LF `3`, under V2 or V3 | hashes the node without them                            | refuses them                  | `FIELD_NOT_COVERED_BY_SCHEME` |
+| External call results in a node below LF `3`, under V4       | no V4 example                                           | refuses them                  | `UNSUPPORTED_LF_VERSION`      |
 | Transaction LF version newer than its scheme hashes          | hashes it                                               | 3.5 hashes it, 3.6 refuses it | `UNSUPPORTED_LF_VERSION`      |
 | Transaction LF version older than one of its nodes           | hashes it                                               | 3.5 hashes it, 3.6 refuses it | hashes it                     |
 | Node id that is not canonical, such as `01`                  | compares ids as strings                                 | reads it as a number          | `INVALID_NODE_ID`             |
@@ -230,6 +250,7 @@ The accepted and held-out vectors show this:
 - `lookupByKey` is a QueryByKey node: not exhaustive with the contract it found, or exhaustive with no result. `lookupAllByKey` is exhaustive with every contract that has the key.
 - A node on a contract with a key carries the key also when the contract is used by id, with `byKey = false`.
 - `metadata.maxRecordTime` is set when the prepare request sets it, under V2 too.
+- An exercise that records external call results has LF version `3`, and so has its transaction. Its parent exercise and its input contract keep `2.1`, although the DAR targets LF 2.4.
 - `isLedgerTimeGE t` sets `minLedgerEffectiveTime` to `t`, and `isLedgerTimeLT t` sets `maxLedgerEffectiveTime` to one microsecond before `t`.
 - A numeric has as many decimals as its scale, the entries of a text map are in the code point order of their keys, and the trailing None fields of a record are left out. An implementation that sorts the entries again in another order, such as by UTF-16 code units, or fills in fields gets another hash.
 - Every input contract has an `eventBlob`, and `metadata.globalKeyMapping` is empty.

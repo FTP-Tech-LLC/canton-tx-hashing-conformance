@@ -1,0 +1,41 @@
+-- Choices that make Daml external calls, for the V4 hash vectors.
+-- External calls need LF 2.4, which Canton 3.6.4 and 3.7.2 run only with dev
+-- version support. Modeled on ExternalCallTest of Canton's integration tests.
+module ExternalCalls where
+
+import DA.ExternalCall (externalCall)
+
+-- The id under which the participant configures the extension service
+extension : Text
+extension = "test-extension"
+
+template ExternalCaller
+  with
+    owner : Party
+  where
+    signatory owner
+
+    nonconsuming choice Call : Text
+      with
+        functionId : Text
+        configHex : Text
+        inputHex : Text
+      controller owner
+      do
+        externalCall extension functionId configHex inputHex
+
+    nonconsuming choice CallTwice : (Text, Text)
+      with
+        inputHex : Text
+      controller owner
+      do
+        first <- externalCall extension "echo" "" inputHex
+        second <- externalCall extension "echo" "01" inputHex
+        pure (first, second)
+
+    nonconsuming choice CallInChild : Text
+      with
+        inputHex : Text
+      controller owner
+      do
+        exercise self Call with functionId = "echo"; configHex = ""; inputHex

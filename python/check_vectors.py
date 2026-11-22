@@ -4,7 +4,8 @@ Run python/fetch_reference.sh first, then:
     python -I python/check_vectors.py <vectors dir>
 Prints one line of counts. Exits non-zero if a folder lacks the vectors it must
 hold, or if a vector does not give its expected hash, after printing its id with
-both hashes.
+both hashes. Canton ships no Python example for V4, so V4 mutation vectors are
+counted as skipped; the V4 vectors are checked against the participant only.
 """
 
 import base64
@@ -16,6 +17,7 @@ from pathlib import Path
 BUILD = Path(__file__).resolve().parent / "build"
 V2 = "HASHING_SCHEME_VERSION_V2"
 V3 = "HASHING_SCHEME_VERSION_V3"
+V4 = "HASHING_SCHEME_VERSION_V4"
 
 # folder, kind of its vectors, scheme each of them must have (None: any). Each
 # folder must hold vectors.
@@ -69,7 +71,11 @@ def main(argv):
             (file, json.loads(file.read_text(encoding="utf-8"))) for file in files
         ]
         matched = 0
+        skipped = 0
         for file, vector in loaded:
+            if folder_scheme is None and vector.get("scheme") == V4:
+                skipped += 1
+                continue
             expected = vector.get("expected", {}).get("hash")
             try:
                 if vector.get("kind") != kind:
@@ -87,7 +93,8 @@ def main(argv):
                 mismatches += 1
                 vector_id = vector.get("id", file.stem)
                 print(f"mismatch {vector_id}: expected {expected}, python {actual}")
-        counts.append(f"{folder}: {matched}/{len(files)}")
+        count = f"{folder}: {matched}/{len(files) - skipped}"
+        counts.append(count + (f" ({skipped} V4 skipped)" if skipped else ""))
     print(f"python {', '.join(counts)}, mismatches: {mismatches}")
     return 1 if mismatches else 0
 
